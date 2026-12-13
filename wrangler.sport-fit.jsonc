@@ -1,0 +1,58 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Deployment isolado da SPORT FIT SERVICOS LTDA. Não compartilha Worker, D1, containers nem secrets com a Sport
+  // System. Preencha ISSUER_CNPJ antes do primeiro deploy.
+  "name": "emissor-nfse-sport-fit",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [{ "pattern": "sportfit.ssacademia.com.br", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "emissor-nfse-sport-fit",
+      "database_id": "482ee951-2068-4fe6-9c8b-3c5acdd5432e",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "containers": [
+    {
+      "class_name": "GovClient",
+      "image": "./container/Dockerfile",
+      "max_instances": 3,
+      "instance_type": "lite"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "GOV", "class_name": "GovClient" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GovClient"] }],
+  "vars": {
+    // Produção: emite notas fiscais válidas. A homologação foi validada com o certificado; Santa Maria não tem
+    // convênio ativo no ambiente restrito, portanto o /health?deep=1 completo é feito aqui.
+    "NFSE_ENVIRONMENT": "production",
+    // CNPJ da SPORT FIT SERVICOS LTDA, somente os 14 dígitos.
+    "ISSUER_CNPJ": "60334583000119",
+    // Código IBGE do município do CNPJ (7 dígitos). Mesmo município da Sport System: Santa Maria/RS.
+    "ISSUER_CITY_CODE": "4316907",
+    // Inscrição municipal da Sport Fit, se exigida pelo CNC. Confirme com o contador antes de preencher.
+    "ISSUER_MUNICIPAL_SUBSCRIPTION": "",
+    // Situação no Simples Nacional: "2" = MEI; "3" = ME/EPP.
+    "ISSUER_SIMPLES_OPTION": "3",
+    // 1 = tributos federais e municipal pelo Simples Nacional.
+    "ISSUER_SIMPLES_APURATION": "1",
+    // Alíquota nominal da Sport Fit: 6.00 (6%), igual à Sport System.
+    "ISSUER_SIMPLES_TOTAL_TAX_PERCENT": "6.00",
+    // Série das DPS, de 1 a 49999. Cada CNPJ tem sua própria numeração.
+    "DPS_SERIES": "1",
+    // Mesmos parâmetros de IBS/CBS usados pela Sport System.
+    "IBSCBS_FIN_NFSE": "0",
+    "IBSCBS_IND_FINAL": "1",
+    "IBSCBS_IND_OP": "030101",
+    "IBSCBS_IND_DEST": "0",
+    "IBSCBS_CST": "200",
+    "IBSCBS_CLASS_TRIB": "200041"
+  },
+  "observability": { "enabled": true }
+}

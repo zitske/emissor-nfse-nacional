@@ -10,6 +10,12 @@ const vars = (overrides: Partial<IssuerVars> = {}): IssuerVars => ({
   ISSUER_SIMPLES_APURATION: '1',
   ISSUER_SIMPLES_TOTAL_TAX_PERCENT: '6.00',
   DPS_SERIES: '1',
+  IBSCBS_FIN_NFSE: '',
+  IBSCBS_IND_FINAL: '',
+  IBSCBS_IND_OP: '',
+  IBSCBS_IND_DEST: '',
+  IBSCBS_CST: '',
+  IBSCBS_CLASS_TRIB: '',
   ...overrides,
 })
 

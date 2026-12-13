@@ -12,8 +12,14 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "deploy:sport-system": "wrangler deploy",
+    "deploy:sport-fit": "wrangler deploy --config wrangler.sport-fit.jsonc",
     "migrate": "wrangler d1 migrations apply emissor-nfse --remote",
+    "migrate:sport-system": "wrangler d1 migrations apply emissor-nfse --remote",
+    "migrate:sport-fit": "wrangler d1 migrations apply emissor-nfse-sport-fit --remote --config wrangler.sport-fit.jsonc",
     "certificate": "node --openssl-legacy-provider scripts/upload-certificate.mjs",
+    "certificate:sport-system": "node --openssl-legacy-provider scripts/upload-certificate.mjs",
+    "certificate:sport-fit": "node --openssl-legacy-provider scripts/upload-certificate.mjs --config wrangler.sport-fit.jsonc",
     "types": "wrangler types --env-file=.dev.vars.example --strict-vars=false",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

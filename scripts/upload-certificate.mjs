@@ -4,8 +4,9 @@
 // package.json runs it with --openssl-legacy-provider, so older .pfx files (RC2/3DES) open here as in the container.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createSecureContext, TLSSocket } from 'node:tls'
+import { unstable_readConfig } from 'wrangler'
 
 const PART_SIZE = 4000
 const PART_NAME = /^CERT_PFX_B64_(\d+)$/
@@ -16,6 +17,36 @@ const fail = (message) => {
   console.error(`\nErro: ${message}`)
   process.exit(1)
 }
+
+// Usage: pnpm run certificate [--config wrangler.sport-fit.jsonc] <file.pfx>
+// Each company has its own config file, so secrets always go to that company's Worker.
+const args = process.argv.slice(2)
+let configFile = 'wrangler.jsonc'
+const positional = []
+for (let index = 0; index < args.length; index++) {
+  const arg = args[index]
+  if (arg === '--config') {
+    configFile = args[++index] ?? ''
+    if (!configFile) fail('--config precisa do caminho do arquivo do Wrangler.')
+  } else if (arg?.startsWith('--config=')) {
+    configFile = arg.slice('--config='.length)
+  } else if (arg && arg !== '--') {
+    positional.push(arg)
+  }
+}
+const [file] = positional
+if (!file) fail('informe o arquivo: pnpm run certificate [--config wrangler.sport-fit.jsonc] <arquivo.pfx>')
+const configPath = resolve(ROOT, configFile)
+const issuerCnpj = (() => {
+  try {
+    const config = unstable_readConfig({ config: configPath })
+    return String(config.vars?.ISSUER_CNPJ ?? '').replace(/\D/g, '')
+  } catch (error) {
+    return fail(`não foi possível ler ${configFile}: ${error.message}`)
+  }
+})()
+if (!issuerCnpj) fail(`configure ISSUER_CNPJ em ${configFile} antes de enviar o certificado.`)
+console.log(`Emissor de destino: ${configFile} (CNPJ ${issuerCnpj})`)
 
 /** Reads a line from the terminal without showing it. */
 const askHidden = (question) =>
@@ -60,14 +91,15 @@ const openCertificate = (pfx, passphrase) => {
 
 const wrangler = (args, input) => {
   try {
-    return execFileSync(process.execPath, [WRANGLER, ...args], { cwd: ROOT, input, stdio: [input === undefined ? 'inherit' : 'pipe', 'pipe', 'inherit'] }).toString()
+    return execFileSync(process.execPath, [WRANGLER, '--config', configPath, ...args], {
+      cwd: ROOT,
+      input,
+      stdio: [input === undefined ? 'inherit' : 'pipe', 'pipe', 'inherit'],
+    }).toString()
   } catch {
-    return fail(`o comando \`wrangler ${args.join(' ')}\` falhou (veja a mensagem acima). Você já rodou \`pnpm wrangler login\` e \`pnpm run deploy\`?`)
+    return fail(`o comando \`wrangler ${args.join(' ')}\` falhou (veja a mensagem acima). Você já rodou \`pnpm wrangler login\` e o deploy deste emissor?`)
   }
 }
-
-const [file] = process.argv.slice(2)
-if (!file) fail('informe o arquivo: pnpm run certificate <arquivo.pfx>')
 
 const pfx = (() => {
   try {
@@ -85,9 +117,13 @@ console.log(`Válido até: ${expiresAt.toLocaleDateString('pt-BR')}`)
 if (expiresAt < new Date()) fail('este certificado está vencido.')
 
 const certificateCnpj = String(certificate.subject.CN ?? '').match(/\d{14}/)?.[0]
-const issuerCnpj = readFileSync(join(ROOT, 'wrangler.jsonc'), 'utf8').match(/"ISSUER_CNPJ":\s*"([^"]*)"/)?.[1]?.replace(/\D/g, '')
-if (certificateCnpj && issuerCnpj && certificateCnpj !== issuerCnpj) {
-  console.warn(`Atenção: o certificado é do CNPJ ${certificateCnpj}, mas o ISSUER_CNPJ do wrangler.jsonc é ${issuerCnpj}.`)
+if (certificateCnpj && certificateCnpj !== issuerCnpj) {
+  fail(`o certificado é do CNPJ ${certificateCnpj}, mas ${configFile} está configurado para o CNPJ ${issuerCnpj}.`)
+}
+if (!certificateCnpj) {
+  console.warn('Atenção: não foi possível identificar o CNPJ no certificado; confira se ele é o e-CNPJ correto.')
+} else {
+  console.log(`CNPJ do certificado: ${certificateCnpj}`)
 }
 
 const base64 = pfx.toString('base64')

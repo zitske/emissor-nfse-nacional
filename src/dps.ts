@@ -77,6 +77,22 @@ export interface ServiceExport {
   shareWithMdic?: boolean
 }
 
+/** IBS/CBS declaration block (IBSCBS), declared by the issuer in the DPS. */
+export interface IbsCbsInput {
+  /** 0 = regular NFS-e (the only value accepted by the current schema). */
+  finNFSe: '0'
+  /** 1 = personal use / end consumer (art. 57); omit when not applicable. */
+  indFinal?: '0' | '1'
+  /** 6-digit operation indicator code, e.g. "030101". */
+  cIndOp: string
+  /** 0 = taker is the destination recipient; 1 = destination is a different party. */
+  indDest: '0' | '1'
+  /** Código de Situação Tributária, 3 digits, e.g. "200". */
+  cst: string
+  /** 6-digit classification code, e.g. "200041". */
+  cClassTrib: string
+}
+
 export interface DpsInput {
   environment: Environment
   issuer: Issuer
@@ -95,6 +111,8 @@ export interface DpsInput {
   export?: ServiceExport
   /** The nota this DPS replaces; the government cancels it once the new one is issued. */
   replaces?: Replacement
+  /** IBS/CBS declaration; when present, the IBSCBS block is added after <valores>. */
+  ibsCbs?: IbsCbsInput
 }
 
 export interface Replacement {
@@ -198,11 +216,36 @@ const totalTaxXml = (issuer: Issuer): string => {
   return el('totTrib', [el('indTotTrib', '0')])
 }
 
+const ibsCbsXml = (ibs: IbsCbsInput, environment: Environment): string =>
+  el('IBSCBS', [
+    // Production carries finNFSe inside IBSCBS; the restricted NT 009 layout moved it to the DPS root.
+    environment === 'production' ? el('finNFSe', ibs.finNFSe) : '',
+    ibs.indFinal !== undefined ? el('indFinal', ibs.indFinal) : '',
+    el('cIndOp', ibs.cIndOp),
+    el('indDest', ibs.indDest),
+    el('valores', [
+      // NT 009 (restricted) moved CST/cClassTrib out of gIBSCBS into trib.
+      el(
+        'trib',
+        environment === 'production'
+          ? [el('gIBSCBS', [el('CST', ibs.cst), el('cClassTrib', ibs.cClassTrib)])]
+          : [el('CST', ibs.cst), el('cClassTrib', ibs.cClassTrib)],
+      ),
+    ]),
+  ])
+
 export const buildDps = (input: DpsInput): { id: string; xml: string } => {
   const { issuer } = input
   const id = dpsId(issuer, input.series, input.number)
   const isMeEpp = issuer.simplesNacionalOption === '3'
-  const description = input.description.trim().slice(0, 2000)
+  // Strip any legacy " | Documento emitido por ME..." suffix that callers may have appended before
+  // the notice was moved to the complementary information field (<xInfComp>).
+  const description = input.description.trim().replace(/\s*\|\s*Documento emitido por ME.*$/i, '').slice(0, 2000)
+  // ME/EPP must display the Simples rate notice (Lei 12.741/2012) in the complementary information field.
+  const simplesNotice =
+    isMeEpp && issuer.simplesNacionalTotalTaxPercent
+      ? `Documento emitido por ME ou EPP optante pelo Simples Nacional. Tributos aproximados (Lei 12.741/2012): ${issuer.simplesNacionalTotalTaxPercent.replace('.', ',')}%.`
+      : ''
   const body = [
     el('tpAmb', input.environment === 'production' ? '1' : '2'),
     el('dhEmi', brasiliaDateTime(input.issuedAt)),
@@ -241,11 +284,13 @@ export const buildDps = (input: DpsInput): { id: string; xml: string } => {
           : [el('cTribNac', input.serviceCode), opt('cNBS', input.nbsCode), el('xDescServ', description)],
       ),
       input.export ? foreignTradeXml(input.export) : '',
+      simplesNotice ? el('infoCompl', [el('xInfComp', simplesNotice)]) : '',
     ]),
     el('valores', [
       el('vServPrest', [el('vServ', centsToDecimal(input.valueCents))]),
       el('trib', [municipalTaxXml(input.export), totalTaxXml(issuer)]),
     ]),
+    input.ibsCbs ? ibsCbsXml(input.ibsCbs, input.environment) : '',
   ].join('')
   return {
     id,

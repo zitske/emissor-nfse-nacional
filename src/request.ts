@@ -1,4 +1,4 @@
-import type { ServiceExport, Taker } from './dps'
+import type { IbsCbsInput, ServiceExport, Taker } from './dps'
 import type { IssueRequest, ReplaceRequest } from './notas'
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max
@@ -75,6 +75,25 @@ const parseExport = (value: unknown): ServiceExport | string => {
   }
 }
 
+const parseIbsCbs = (value: unknown): IbsCbsInput | string => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return 'ibsCbs: an object'
+  const { finNFSe = '0', indFinal, cIndOp, indDest = '0', cst, cClassTrib } = value as Record<string, unknown>
+  if (finNFSe !== '0') return 'ibsCbs.finNFSe: must be "0" (regular NFS-e)'
+  if (indFinal !== undefined && !['0', '1'].includes(indFinal as string)) return 'ibsCbs.indFinal: "0" or "1"'
+  if (typeof cIndOp !== 'string' || !/^\d{6}$/.test(cIndOp)) return 'ibsCbs.cIndOp: the 6-digit operation indicator'
+  if (!['0', '1'].includes(indDest as string)) return 'ibsCbs.indDest: "0" or "1"'
+  if (typeof cst !== 'string' || !/^\d{3}$/.test(cst)) return 'ibsCbs.cst: the 3-digit CST'
+  if (typeof cClassTrib !== 'string' || !/^\d{6}$/.test(cClassTrib)) return 'ibsCbs.cClassTrib: the 6-digit tax classification'
+  return {
+    finNFSe: '0',
+    ...(indFinal !== undefined ? { indFinal: indFinal as '0' | '1' } : {}),
+    cIndOp,
+    indDest: indDest as '0' | '1',
+    cst,
+    cClassTrib,
+  }
+}
+
 const REASON_CODES = ['01', '02', '03', '04', '05', '99']
 
 const parseReplaces = (value: unknown): ReplaceRequest | string => {
@@ -95,7 +114,7 @@ const parseReplaces = (value: unknown): ReplaceRequest | string => {
 /** Checks the body of `POST /v1/notas`; returns the request or what is wrong with it. */
 export const parseIssueRequest = (body: unknown): IssueRequest | string => {
   if (!body || typeof body !== 'object') return 'body must be a JSON object'
-  const { id, competence, taker, serviceCode, nbsCode, description, valueCents, export: exportInfo, replaces } = body as Record<string, unknown>
+  const { id, competence, taker, serviceCode, nbsCode, description, valueCents, export: exportInfo, replaces, ibsCbs } = body as Record<string, unknown>
   if (typeof id !== 'string' || !id || id.length > 200) return 'id: a string up to 200 characters'
   if (competence !== undefined && (typeof competence !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(competence))) return 'competence: YYYY-MM-DD'
   if (typeof serviceCode !== 'string' || !/^\d{6}$/.test(serviceCode)) return 'serviceCode: the 6-digit national code (cTribNac)'
@@ -107,6 +126,11 @@ export const parseIssueRequest = (body: unknown): IssueRequest | string => {
     const parsed = parseTaker(taker)
     if (typeof parsed === 'string') return parsed
     request.taker = parsed
+  }
+  if (ibsCbs !== undefined) {
+    const parsed = parseIbsCbs(ibsCbs)
+    if (typeof parsed === 'string') return parsed
+    request.ibsCbs = parsed
   }
   if (exportInfo !== undefined) {
     const parsed = parseExport(exportInfo)

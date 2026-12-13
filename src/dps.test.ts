@@ -83,6 +83,21 @@ describe('buildDps', () => {
     expect(notOptedIn).not.toContain('regApTribSN')
   })
 
+  it.each<Environment>(['production', 'restricted'])('adds the operation-specific IBS/CBS block in the %s schema', (environment) => {
+    const ibsCbs = { finNFSe: '0', indFinal: '1', cIndOp: '100301', indDest: '0', cst: '000', cClassTrib: '000001' } as const
+    const { xml } = buildDps(input({ environment, ibsCbs }))
+    const finNFSe = environment === 'production' ? '<finNFSe>0</finNFSe>' : ''
+    const classification =
+      environment === 'production'
+        ? '<gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS>'
+        : '<CST>000</CST><cClassTrib>000001</cClassTrib>'
+    expect(xml).toContain(
+      `<IBSCBS>${finNFSe}<indFinal>1</indFinal><cIndOp>100301</cIndOp><indDest>0</indDest>` +
+        `<valores><trib>${classification}</trib></valores></IBSCBS>`,
+    )
+    expect(schemaErrors(xml, environment, 'DPS_v1.01.xsd')).toBe('')
+  })
+
   // Rules E0162, E0174, E0583, E0600 and E0710: a MEI states no Simples apuration, special regime, retention, rate or Simples rate.
   it.each<Environment>(['production', 'restricted'])('builds what the rules ask of a MEI in the %s schema', (environment) => {
     const mei: Issuer = { cnpj: issuer.cnpj, cityCode: issuer.cityCode, simplesNacionalOption: '2' }
@@ -128,7 +143,10 @@ describe('buildDps', () => {
     // Rules E0330, E0333, E0341, E0343, E0345, E0354: comExt with no "unknown" values and no DI/RE.
     it('adds the foreign trade group after the service code', () => {
       expect(buildDps(exported()).xml).toContain(
-        '</cServ><comExt><mdPrestacao>1</mdPrestacao><vincPrest>0</vincPrest><tpMoeda>220</tpMoeda><vServMoeda>18.00</vServMoeda><mecAFComexP>01</mecAFComexP><mecAFComexT>01</mecAFComexT><movTempBens>1</movTempBens><mdic>0</mdic></comExt></serv>',
+        '</cServ><comExt><mdPrestacao>1</mdPrestacao><vincPrest>0</vincPrest><tpMoeda>220</tpMoeda><vServMoeda>18.00</vServMoeda><mecAFComexP>01</mecAFComexP><mecAFComexT>01</mecAFComexT><movTempBens>1</movTempBens><mdic>0</mdic></comExt>',
+      )
+      expect(buildDps(exported()).xml).toContain(
+        '<infoCompl><xInfComp>Documento emitido por ME ou EPP optante pelo Simples Nacional. Tributos aproximados (Lei 12.741/2012): 6,00%.</xInfComp></infoCompl>',
       )
       const custom = buildDps(exported({ export: { resultCountry: 'DE', currency: '978', foreignValueCents: 5, mode: '2', relationship: '1', issuerSupport: '02', takerSupport: '24', shareWithMdic: true } })).xml
       expect(custom).toContain('<comExt><mdPrestacao>2</mdPrestacao><vincPrest>1</vincPrest><tpMoeda>978</tpMoeda><vServMoeda>0.05</vServMoeda><mecAFComexP>02</mecAFComexP><mecAFComexT>24</mecAFComexT><movTempBens>1</movTempBens><mdic>1</mdic></comExt>')

@@ -54,8 +54,10 @@ confirmado em produção num município assim.
 **Quais serviços posso emitir?** Os tributados no município do prestador: 272 dos 337 códigos nacionais. Outros 31
 funcionam quando o serviço é prestado no seu município. Obras, eventos e fornecimento de mão de obra não funcionam.
 
-**E a reforma tributária (IBS e CBS)?** O emissor ainda não destaca o IBS e a CBS. Para os optantes pelo Simples
-Nacional, a obrigatoriedade começa em 1º/1/2027, e o emissor precisa ser atualizado até lá.
+**E a reforma tributária (IBS e CBS)?** O emissor monta o grupo `IBSCBS` quando as variáveis `IBSCBS_*` do Worker estão
+preenchidas, ou quando o pedido traz o objeto `ibsCbs`. Os códigos de CST, classificação e indicador de operação devem
+ser confirmados com o contador para cada atividade. Para os optantes pelo Simples Nacional, a obrigatoriedade começa
+em 1º/1/2027.
 
 A [documentação](docs/README.md) explica cada resposta, com as regras por município e as fontes oficiais.
 
@@ -151,6 +153,36 @@ pnpm wrangler secret put API_TOKEN
 Guarde o token num lugar seguro: ele protege a API e também assina os links públicos das notas. Trocar o token
 invalida os links já enviados.
 
+### Duas empresas na mesma conta Cloudflare
+
+Este repositório mantém dois deployments isolados, com o mesmo código:
+
+| Empresa | URL | Configuração | Deploy | Certificado |
+|---|---|---|---|---|
+| SPORT SYSTEM BUSINESS CENTER LTDA | `https://business.ssacademia.com.br` | `wrangler.jsonc` | `pnpm run deploy:sport-system` | `pnpm run certificate:sport-system <arquivo.pfx>` |
+| SPORT FIT SERVICOS LTDA | `https://sportfit.ssacademia.com.br` | `wrangler.sport-fit.jsonc` | `pnpm run deploy:sport-fit` | `pnpm run certificate:sport-fit <arquivo.pfx>` |
+
+As URLs antigas em `workers.dev` continuam ativas durante a transição. Para desativá-las depois que os sistemas
+chamadores estiverem usando os domínios novos, mude `workers_dev` para `false` no arquivo de configuração de cada
+empresa e faça o deploy correspondente.
+
+Cada deployment tem seu próprio Worker, D1, Durable Object/container, `API_TOKEN`, certificado e numeração de DPS. O
+sistema chamador escolhe a URL e o token da empresa que vai emitir. Não aponte os dois para o mesmo D1: os
+identificadores de venda e os contadores são locais de cada deployment.
+
+Antes do primeiro deploy da Sport Fit, preencha `ISSUER_CNPJ` em `wrangler.sport-fit.jsonc` e confirme com o contador
+`ISSUER_MUNICIPAL_SUBSCRIPTION`, `ISSUER_SIMPLES_TOTAL_TAX_PERCENT` e a série. O upload do certificado confere o CNPJ
+do certificado contra o CNPJ do arquivo de configuração e recusa o envio se forem diferentes.
+
+Para criar as tabelas de um deployment novo:
+
+```sh
+pnpm run migrate:sport-fit
+```
+
+Comece com `NFSE_ENVIRONMENT` em `restricted`. Depois dos testes, troque para `production`, rode
+`pnpm run deploy:sport-fit` e confira o `/health?deep=1` antes da primeira nota real.
+
 ### 4. Confira a instalação
 
 ```sh
@@ -228,6 +260,7 @@ POST /v1/notas
 | `nbsCode` | O código NBS, com 9 dígitos. |
 | `description` | Obrigatório. A descrição do serviço, com até 2.000 caracteres. |
 | `valueCents` | Obrigatório. O valor do serviço em centavos (`9700` é R$ 97,00). |
+| `ibsCbs` | Opcional. Sobrescreve o IBS/CBS desta nota: `finNFSe` (`"0"`), `indFinal` (`"0"` ou `"1"`), `cIndOp` (6 dígitos), `indDest` (`"0"` ou `"1"`), `cst` (3 dígitos) e `cClassTrib` (6 dígitos). Sem ele, valem os `IBSCBS_*` do Worker. Os códigos devem ser confirmados com o contador. |
 | `export` | Só para exportação de serviço. Veja abaixo. |
 | `replaces` | Só para substituir uma nota. Veja [Substituir](#substituir). |
 
@@ -351,8 +384,21 @@ o `limit` vai até 100 (o padrão é 50). Para a página seguinte, passe em `bef
 
 ## Renovar o certificado
 
-Antes do vencimento, rode `pnpm run certificate novo-certificado.pfx`. As chamadas seguintes já usam o certificado
-novo, sem deploy; confira a validade em `GET /health` (`container.certNotAfter`).
+Antes do vencimento, rode o comando do emissor correspondente. Para a Sport System:
+
+```sh
+pnpm run certificate:sport-system novo-certificado.pfx
+```
+
+Para a Sport Fit:
+
+```sh
+pnpm run certificate:sport-fit novo-certificado.pfx
+```
+
+As chamadas seguintes já usam o certificado novo, sem deploy; confira a validade em `GET /health`
+(`container.certNotAfter`). O script usa o CNPJ do arquivo de configuração para não enviar o certificado ao Worker
+errado.
 
 ## Problemas comuns
 
@@ -378,7 +424,7 @@ Este emissor cobre o caso mais comum de prestação de serviços:
 - prestador ME, EPP ou MEI do Simples Nacional, identificado pelo CNPJ;
 - serviço prestado no município do prestador, com ISSQN devido e não retido;
 - sem regime especial de tributação, deduções, descontos ou tributos federais destacados na nota;
-- sem o destaque do IBS e da CBS;
+- com IBS/CBS configurável por empresa ou por nota, sem cálculo automático dos tributos;
 - tomador com CPF ou CNPJ, sem endereço, ou nota sem tomador;
 - uma série de DPS e nenhuma substituição de nota.
 

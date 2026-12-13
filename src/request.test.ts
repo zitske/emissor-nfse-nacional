@@ -4,10 +4,17 @@ import { parseIssueRequest } from './request'
 const address = { country: 'us', postalCode: '94105', city: 'San Francisco', region: 'CA', street: 'Market St', number: '1' }
 const base = { id: 'sale-1', serviceCode: '010101', nbsCode: '115022000', description: 'Software development', valueCents: 10000 }
 const exportInfo = { resultCountry: 'us', currency: '220', foreignValueCents: 1800 }
+const ibsCbs = { finNFSe: '0', indFinal: '1', cIndOp: '100301', indDest: '0', cst: '000', cClassTrib: '000001' }
 
 describe('parseIssueRequest', () => {
   it('accepts a taker in Brazil, as before', () => {
     expect(parseIssueRequest({ ...base, taker: { taxId: '123.456.789-09', name: 'Maria' } })).toMatchObject({ taker: { taxId: '12345678909', name: 'Maria' } })
+  })
+
+  it('accepts the IBS/CBS classification of a specific operation', () => {
+    expect(parseIssueRequest({ ...base, ibsCbs })).toMatchObject({ ibsCbs })
+    const { indFinal: _indFinal, ...withoutIndFinal } = ibsCbs
+    expect(parseIssueRequest({ ...base, ibsCbs: withoutIndFinal })).toMatchObject({ ibsCbs: withoutIndFinal })
   })
 
   it('accepts an export to a taker abroad, upper-casing the countries', () => {
@@ -52,6 +59,13 @@ describe('parseIssueRequest', () => {
     [{ taker: { name: 'Acme', taxId: '12345678909', abroad: { nif: '1', address } }, export: exportInfo }, 'taker: taxId or abroad, not both'],
     [{ taker: { name: 'Acme', abroad: { nif: '1', address: { ...address, country: 'BR' } } }, export: exportInfo }, 'taker.abroad.address.country: ISO 3166 alpha-2 code, not BR'],
     [{ taker: { name: 'Acme', abroad: { nif: '1', address: { ...address, region: '' } } }, export: exportInfo }, 'taker.abroad.address.region: up to 60 characters'],
+    [{ ibsCbs: null }, 'ibsCbs: an object'],
+    [{ ibsCbs: { ...ibsCbs, finNFSe: '1' } }, 'ibsCbs.finNFSe: must be "0" (regular NFS-e)'],
+    [{ ibsCbs: { ...ibsCbs, indFinal: '2' } }, 'ibsCbs.indFinal: "0" or "1"'],
+    [{ ibsCbs: { ...ibsCbs, cIndOp: '10030' } }, 'ibsCbs.cIndOp: the 6-digit operation indicator'],
+    [{ ibsCbs: { ...ibsCbs, indDest: '2' } }, 'ibsCbs.indDest: "0" or "1"'],
+    [{ ibsCbs: { ...ibsCbs, cst: '00' } }, 'ibsCbs.cst: the 3-digit CST'],
+    [{ ibsCbs: { ...ibsCbs, cClassTrib: '00001' } }, 'ibsCbs.cClassTrib: the 6-digit tax classification'],
     [{ export: { ...exportInfo, resultCountry: 'BR' } }, 'export.resultCountry: ISO 3166 alpha-2 code, not BR'],
     [{ export: { ...exportInfo, currency: 'USD' } }, 'export.currency: the 3-digit BACEN currency code, e.g. "220" for US dollar'],
     [{ export: { ...exportInfo, foreignValueCents: 18.5 } }, 'export.foreignValueCents: a positive integer'],
