@@ -83,6 +83,29 @@ describe('buildDps', () => {
     expect(notOptedIn).not.toContain('regApTribSN')
   })
 
+  it('strips a legacy " | Documento emitido por ME..." suffix from the description', () => {
+    const legacy = 'Mensalidade academia | Documento emitido por ME ou EPP optante pelo Simples Nacional. Tributos aproximados (Lei 12.741/2012): 11,20%.'
+    const { xml } = buildDps(input({ description: legacy }))
+    expect(xml).toContain('<xDescServ>Mensalidade academia</xDescServ>')
+    expect(xml).not.toContain('|')
+  })
+
+  it('places the Simples notice in infoCompl/xInfComp for ME/EPP and omits it otherwise', () => {
+    const xml = buildDps(input()).xml
+    expect(xml).toContain('<infoCompl><xInfComp>Documento emitido por ME ou EPP optante pelo Simples Nacional. Tributos aproximados (Lei 12.741/2012): 6,00%.</xInfComp></infoCompl>')
+    const mei = buildDps(input({ issuer: { ...issuer, simplesNacionalOption: '2' } })).xml
+    expect(mei).not.toContain('infoCompl')
+    const notOptedIn = buildDps(input({ issuer: { ...issuer, simplesNacionalOption: '1' } })).xml
+    expect(notOptedIn).not.toContain('infoCompl')
+  })
+
+  it('adds IBSCBS after valores when provided, and passes the production schema', () => {
+    const ibsCbs = { finNFSe: '0' as const, indFinal: '1' as const, cIndOp: '030101', indDest: '0' as const, cst: '200', cClassTrib: '200041' }
+    const { xml } = buildDps(input({ ibsCbs }))
+    expect(xml).toContain('</valores><IBSCBS><finNFSe>0</finNFSe><indFinal>1</indFinal><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><gIBSCBS><CST>200</CST><cClassTrib>200041</cClassTrib></gIBSCBS></trib></valores></IBSCBS>')
+    expect(schemaErrors(xml, 'production', 'DPS_v1.01.xsd')).toBe('')
+  })
+
   it.each<Environment>(['production', 'restricted'])('adds the operation-specific IBS/CBS block in the %s schema', (environment) => {
     const ibsCbs = { finNFSe: '0', indFinal: '1', cIndOp: '100301', indDest: '0', cst: '000', cClassTrib: '000001' } as const
     const { xml } = buildDps(input({ environment, ibsCbs }))
@@ -144,9 +167,6 @@ describe('buildDps', () => {
     it('adds the foreign trade group after the service code', () => {
       expect(buildDps(exported()).xml).toContain(
         '</cServ><comExt><mdPrestacao>1</mdPrestacao><vincPrest>0</vincPrest><tpMoeda>220</tpMoeda><vServMoeda>18.00</vServMoeda><mecAFComexP>01</mecAFComexP><mecAFComexT>01</mecAFComexT><movTempBens>1</movTempBens><mdic>0</mdic></comExt>',
-      )
-      expect(buildDps(exported()).xml).toContain(
-        '<infoCompl><xInfComp>Documento emitido por ME ou EPP optante pelo Simples Nacional. Tributos aproximados (Lei 12.741/2012): 6,00%.</xInfComp></infoCompl>',
       )
       const custom = buildDps(exported({ export: { resultCountry: 'DE', currency: '978', foreignValueCents: 5, mode: '2', relationship: '1', issuerSupport: '02', takerSupport: '24', shareWithMdic: true } })).xml
       expect(custom).toContain('<comExt><mdPrestacao>2</mdPrestacao><vincPrest>1</vincPrest><tpMoeda>978</tpMoeda><vServMoeda>0.05</vServMoeda><mecAFComexP>02</mecAFComexP><mecAFComexT>24</mecAFComexT><movTempBens>1</movTempBens><mdic>1</mdic></comExt>')

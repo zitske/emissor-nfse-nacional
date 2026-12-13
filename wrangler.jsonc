@@ -11,7 +11,14 @@
   "preview_urls": false,
   "routes": [{ "pattern": "business.ssacademia.com.br", "custom_domain": true }],
   // O primeiro `pnpm run deploy` cria o banco D1 "emissor-nfse"; não é preciso informar o id.
-  "d1_databases": [{ "binding": "DB", "database_name": "emissor-nfse", "migrations_dir": "migrations" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "emissor-nfse",
+      "database_id": "5317c52b-02df-4f3c-9bc9-5f1d6ad720bf",
+      "migrations_dir": "migrations"
+    }
+  ],
   // Cada certificado roda no próprio container: quando você troca o certificado, o container antigo desliga sozinho
   // depois de 10 minutos sem uso.
   "containers": [{ "class_name": "GovClient", "image": "./container/Dockerfile", "max_instances": 3, "instance_type": "lite" }],
