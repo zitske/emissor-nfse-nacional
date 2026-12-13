@@ -10,6 +10,12 @@ const vars = (overrides: Partial<IssuerVars> = {}): IssuerVars => ({
   ISSUER_SIMPLES_APURATION: '1',
   ISSUER_SIMPLES_TOTAL_TAX_PERCENT: '6.00',
   DPS_SERIES: '1',
+  IBSCBS_FIN_NFSE: '',
+  IBSCBS_IND_FINAL: '',
+  IBSCBS_IND_OP: '',
+  IBSCBS_IND_DEST: '',
+  IBSCBS_CST: '',
+  IBSCBS_CLASS_TRIB: '',
   ...overrides,
 })
 
@@ -65,5 +71,32 @@ describe('configFrom', () => {
 
   it('refuses incomplete vars with a 500 that names them', () => {
     expect(() => configFrom(vars({ ISSUER_CNPJ: '' }))).toThrow(expect.objectContaining({ status: 500, message: expect.stringMatching(/ISSUER_CNPJ/) }))
+  })
+})
+
+describe('configFrom IBSCBS', () => {
+  const withIbsCbs = (overrides: Partial<IssuerVars> = {}) =>
+    vars({ IBSCBS_FIN_NFSE: '0', IBSCBS_IND_FINAL: '1', IBSCBS_IND_OP: '030101', IBSCBS_IND_DEST: '0', IBSCBS_CST: '200', IBSCBS_CLASS_TRIB: '200041', ...overrides })
+
+  it('builds ibsCbs when all six IBSCBS vars are set', () => {
+    expect(configFrom(withIbsCbs()).ibsCbs).toEqual({ finNFSe: '0', indFinal: '1', cIndOp: '030101', indDest: '0', cst: '200', cClassTrib: '200041' })
+  })
+
+  it('omits ibsCbs when all IBSCBS vars are empty', () => {
+    expect(configFrom(vars()).ibsCbs).toBeUndefined()
+  })
+
+  it('omits indFinal when IBSCBS_IND_FINAL is empty', () => {
+    expect(configFrom(withIbsCbs({ IBSCBS_IND_FINAL: '' })).ibsCbs).not.toHaveProperty('indFinal')
+  })
+
+  it('reports invalid IBSCBS values in configProblems', () => {
+    const names = (problems: string[]): string[] => problems.map((p) => p.split(':')[0] ?? '')
+    expect(names(configProblems(withIbsCbs({ IBSCBS_FIN_NFSE: '1' })))).toContain('IBSCBS_FIN_NFSE')
+    expect(names(configProblems(withIbsCbs({ IBSCBS_IND_FINAL: '2' })))).toContain('IBSCBS_IND_FINAL')
+    expect(names(configProblems(withIbsCbs({ IBSCBS_IND_OP: '03010' })))).toContain('IBSCBS_IND_OP')
+    expect(names(configProblems(withIbsCbs({ IBSCBS_IND_DEST: '2' })))).toContain('IBSCBS_IND_DEST')
+    expect(names(configProblems(withIbsCbs({ IBSCBS_CST: '20' })))).toContain('IBSCBS_CST')
+    expect(names(configProblems(withIbsCbs({ IBSCBS_CLASS_TRIB: '20004' })))).toContain('IBSCBS_CLASS_TRIB')
   })
 })

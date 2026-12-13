@@ -185,6 +185,12 @@ export const renderDanfse = async (nfseXml: string, options: { isCanceled?: bool
     ['Tributos aproximados (Lei 12.741/2012)', simplesRate ? `${simplesRate.replace('.', ',')}% do Simples Nacional` : '—'],
   ])
 
+  const infoCompl = field(section(dps, 'infoCompl'), 'xInfComp')
+  if (infoCompl) {
+    heading(pen, 'Informações complementares')
+    paragraph(pen, infoCompl)
+  }
+
   pen.y = PAGE.margin + 24
   paragraph(
     pen,

@@ -1,5 +1,5 @@
 import { renderDanfse } from './danfse'
-import { buildCancellation, buildDps, brasiliaDate, hosts, unescapeXml, xmlValue, type Environment, type Issuer, type Replacement, type ServiceExport, type Taker } from './dps'
+import { buildCancellation, buildDps, brasiliaDate, hosts, unescapeXml, xmlValue, type Environment, type IbsCbsInput, type Issuer, type Replacement, type ServiceExport, type Taker } from './dps'
 
 /** What a client asks for. `id` is the client's own key for the sale: asking twice never issues twice. */
 export interface IssueRequest {
@@ -17,8 +17,9 @@ export interface IssueRequest {
   export?: ServiceExport
   /** Replaces an issued nota: the government cancels it once this one is issued. */
   replaces?: ReplaceRequest
+  /** IBS/CBS declaration block; when present, the IBSCBS element is added to the DPS. */
+  ibsCbs?: IbsCbsInput
 }
-
 /**
  * The nota being replaced: one issued here (`id`) or elsewhere (`accessKey`). `reasonCode` defaults to 99 (other),
  * which needs a `reason`.
@@ -85,6 +86,8 @@ export interface Config {
   environment: Environment
   issuer: Issuer
   series: string
+  /** IBS/CBS block applied to every nota when configured in wrangler.jsonc; overridden by the request's own ibsCbs. */
+  ibsCbs?: IbsCbsInput
 }
 
 export interface Notas {
@@ -196,6 +199,7 @@ export const createNotas = ({ repo, gov, config, now = () => new Date() }: { rep
       valueCents: nota.request.valueCents,
       export: nota.request.export,
       replaces: replacementOf(nota.request),
+      ibsCbs: nota.request.ibsCbs ?? config.ibsCbs,
     })
     const sending = await save(nota, { dpsId, status: 'unknown' })
     const result = await gov.sendDps(sefin, xml)

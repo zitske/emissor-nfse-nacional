@@ -1,43 +1,87 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "emissor-nfse",
-  "main": "src/index.ts",
-  "compatibility_date": "2026-11-01",
-  // A API fica em https://emissor-nfse.<seu-subdominio>.workers.dev. Para usar um domínio próprio (com o DNS na
-  // Cloudflare), troque para false e descomente "routes".
-  "workers_dev": true,
-  "preview_urls": false,
-  // "routes": [{ "pattern": "nfse.seudominio.com.br", "custom_domain": true }],
-  // O primeiro `pnpm run deploy` cria o banco D1 "emissor-nfse"; não é preciso informar o id.
-  "d1_databases": [{ "binding": "DB", "database_name": "emissor-nfse", "migrations_dir": "migrations" }],
-  // Cada certificado roda no próprio container: quando você troca o certificado, o container antigo desliga sozinho
-  // depois de 10 minutos sem uso.
-  "containers": [{ "class_name": "GovClient", "image": "./container/Dockerfile", "max_instances": 3, "instance_type": "lite" }],
-  "durable_objects": { "bindings": [{ "name": "GOV", "class_name": "GovClient" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GovClient"] }],
-  "vars": {
-    // "restricted" é a produção restrita, o ambiente de testes do governo; "production" emite notas de verdade.
-    "NFSE_ENVIRONMENT": "restricted",
-    // CNPJ do prestador do serviço.
-    "ISSUER_CNPJ": "",
-    // Código IBGE do município do CNPJ (7 dígitos).
-    "ISSUER_CITY_CODE": "",
-    // Inscrição municipal. Deixe vazio, a menos que o município tenha cadastrado a empresa no Cadastro Nacional de
-    // Contribuintes (CNC). Com esse cadastro, ela é obrigatória (erro E0116); sem ele, o governo recusa a nota com o
-    // erro E0120.
-    "ISSUER_MUNICIPAL_SUBSCRIPTION": "",
-    // Situação no Simples Nacional: "2" = MEI; "3" = ME/EPP. O valor "1" (não optante) é aceito, mas o emissor ainda
-    // não atende empresas fora do Simples: veja docs/quem-pode-usar.md.
-    "ISSUER_SIMPLES_OPTION": "",
-    // Só para ME/EPP. Regime de apuração: "1" = tributos federais e municipal pelo Simples Nacional; "2" = federais
-    // pelo Simples e ISSQN por fora; "3" = federais e municipal por fora do Simples.
-    "ISSUER_SIMPLES_APURATION": "1",
-    // Só para ME/EPP. Alíquota nominal da faixa do Simples Nacional em que a empresa está, que sai na nota como valor
-    // aproximado dos tributos (Lei 12.741/2012), com ponto e 2 casas decimais, por exemplo "6.00". Peça ao seu
-    // contador e atualize quando a empresa mudar de faixa.
-    "ISSUER_SIMPLES_TOTAL_TAX_PERCENT": "",
-    // Série das DPS, de 1 a 49999: é a faixa que o governo reserva à API.
-    "DPS_SERIES": "1"
-  },
-  "observability": { "enabled": true }
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "emissor-nfse",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-01",
+	// A API fica em https://emissor-nfse.<seu-subdominio>.workers.dev. Para usar um domínio próprio (com o DNS na
+	// Cloudflare), troque para false e descomente "routes".
+	"workers_dev": true,
+	"preview_urls": false,
+	// "routes": [{ "pattern": "nfse.seudominio.com.br", "custom_domain": true }],
+	// O primeiro `pnpm run deploy` cria o banco D1 "emissor-nfse"; não é preciso informar o id.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "emissor-nfse",
+			"migrations_dir": "migrations",
+			"database_id": "5317c52b-02df-4f3c-9bc9-5f1d6ad720bf"
+		}
+	],
+	// Cada certificado roda no próprio container: quando você troca o certificado, o container antigo desliga sozinho
+	// depois de 10 minutos sem uso.
+	"containers": [
+		{
+			"class_name": "GovClient",
+			"image": "./container/Dockerfile",
+			"max_instances": 3,
+			"instance_type": "lite"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "GOV",
+				"class_name": "GovClient"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"GovClient"
+			]
+		}
+	],
+	"vars": {
+		// "restricted" é a produção restrita, o ambiente de testes do governo; "production" emite notas de verdade.
+		"NFSE_ENVIRONMENT": "production",
+		// CNPJ do prestador do serviço.
+		"ISSUER_CNPJ": "05566819000134",
+		// Código IBGE do município do CNPJ (7 dígitos).
+		"ISSUER_CITY_CODE": "4316907",
+		// Inscrição municipal. Deixe vazio, a menos que o município tenha cadastrado a empresa no Cadastro Nacional de
+		// Contribuintes (CNC). Com esse cadastro, ela é obrigatória (erro E0116); sem ele, o governo recusa a nota com o
+		// erro E0120.
+		"ISSUER_MUNICIPAL_SUBSCRIPTION": "",
+		// Situação no Simples Nacional: "2" = MEI; "3" = ME/EPP. O valor "1" (não optante) é aceito, mas o emissor ainda
+		// não atende empresas fora do Simples: veja docs/quem-pode-usar.md.
+		"ISSUER_SIMPLES_OPTION": "3",
+		// Só para ME/EPP. Regime de apuração: "1" = tributos federais e municipal pelo Simples Nacional; "2" = federais
+		// pelo Simples e ISSQN por fora; "3" = federais e municipal por fora do Simples.
+		"ISSUER_SIMPLES_APURATION": "1",
+		// Só para ME/EPP. Alíquota nominal da faixa do Simples Nacional em que a empresa está, que sai na nota como valor
+		// aproximado dos tributos (Lei 12.741/2012), com ponto e 2 casas decimais, por exemplo "6.00". Peça ao seu
+		// contador e atualize quando a empresa mudar de faixa.
+		"ISSUER_SIMPLES_TOTAL_TAX_PERCENT": "11.20",
+		// Série das DPS, de 1 a 49999: é a faixa que o governo reserva à API.
+		"DPS_SERIES": "1",
+		// Bloco IBS/CBS (reforma tributária). Preencha os três campos abaixo com os códigos que o contador indicar;
+		// deixe os seis em branco para não incluir o bloco nas notas.
+		// finNFSe: sempre "0" (NFS-e regular).
+		"IBSCBS_FIN_NFSE": "0",
+		// indFinal: "1" = consumidor final / uso e consumo pessoal (art. 57); "0" = não se aplica.
+		"IBSCBS_IND_FINAL": "1",
+		// cIndOp: código indicador da operação (6 dígitos), conforme tabela do governo, ex.: "030101".
+		"IBSCBS_IND_OP": "030101",
+		// indDest: "0" = tomador é o próprio destinatário; "1" = destinatário diferente do tomador.
+		"IBSCBS_IND_DEST": "0",
+		// CST: Código de Situação Tributária do IBS/CBS (3 dígitos), ex.: "200".
+		"IBSCBS_CST": "200",
+		// cClassTrib: código de classificação tributária (6 dígitos), ex.: "200041".
+		"IBSCBS_CLASS_TRIB": "200041"
+	},
+	"observability": {
+		"enabled": true
+	}
 }
