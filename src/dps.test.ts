@@ -64,6 +64,20 @@ describe('buildDps', () => {
     expect(schemaErrors(xml, 'production', 'DPS_v1.01.xsd')).toBe('')
   })
 
+  it.each<Environment>(['production', 'restricted'])('adds the national taker address in the %s schema', (environment) => {
+    const taker = {
+      taxId: '123.456.789-09',
+      name: 'Maria',
+      address: { cityCode: '4316907', postalCode: '97110-580', street: 'Rua Pedro Américo', number: '384', complement: 'Sala 2', district: 'Camobi' },
+    }
+    const { xml } = buildDps(input({ environment, taker }))
+    expect(xml).toContain(
+      '<toma><CPF>12345678909</CPF><xNome>Maria</xNome><end><endNac><cMun>4316907</cMun><CEP>97110580</CEP></endNac>' +
+        '<xLgr>Rua Pedro Américo</xLgr><nro>384</nro><xCpl>Sala 2</xCpl><xBairro>Camobi</xBairro></end></toma>',
+    )
+    expect(schemaErrors(xml, environment, 'DPS_v1.01.xsd')).toBe('')
+  })
+
   it('writes canonical XML: escaped text, no whitespace between tags, no self-closing tags', () => {
     const { xml } = buildDps(input())
     expect(xml).toContain('<xNome>Maria &amp; João &lt;Silva&gt;</xNome>')

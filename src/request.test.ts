@@ -2,13 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { parseIssueRequest } from './request'
 
 const address = { country: 'us', postalCode: '94105', city: 'San Francisco', region: 'CA', street: 'Market St', number: '1' }
+const brazilianAddress = { cityCode: '4316907', postalCode: '97110-580', street: 'Rua Pedro Américo', number: '384', complement: 'Sala 2', district: 'Camobi' }
 const base = { id: 'sale-1', serviceCode: '010101', nbsCode: '115022000', description: 'Software development', valueCents: 10000 }
 const exportInfo = { resultCountry: 'us', currency: '220', foreignValueCents: 1800 }
 const ibsCbs = { finNFSe: '0', indFinal: '1', cIndOp: '100301', indDest: '0', cst: '000', cClassTrib: '000001' }
 
 describe('parseIssueRequest', () => {
-  it('accepts a taker in Brazil, as before', () => {
-    expect(parseIssueRequest({ ...base, taker: { taxId: '123.456.789-09', name: 'Maria' } })).toMatchObject({ taker: { taxId: '12345678909', name: 'Maria' } })
+  it('accepts a Brazilian taker address, required by some operation indicators', () => {
+    expect(parseIssueRequest({ ...base, taker: { taxId: '123.456.789-09', name: 'Maria', address: brazilianAddress } })).toMatchObject({
+      taker: {
+        taxId: '12345678909',
+        name: 'Maria',
+        address: { cityCode: '4316907', postalCode: '97110580', street: 'Rua Pedro Américo', number: '384', complement: 'Sala 2', district: 'Camobi' },
+      },
+    })
   })
 
   it('accepts the IBS/CBS classification of a specific operation', () => {
@@ -56,7 +63,12 @@ describe('parseIssueRequest', () => {
     [{ taker: { name: 'Acme', phone: '12', abroad: { noNifReason: '2' } }, export: exportInfo }, 'taker.phone: 6 to 20 digits'],
     [{ taker: { name: 'Acme', abroad: { nif: '1', noNifReason: '1', address } }, export: exportInfo }, 'taker.abroad: nif or noNifReason, one of the two'],
     [{ taker: { name: 'Acme', abroad: { noNifReason: '0', address } }, export: exportInfo }, 'taker.abroad.noNifReason: "1" (exempt) or "2" (not required)'],
-    [{ taker: { name: 'Acme', taxId: '12345678909', abroad: { nif: '1', address } }, export: exportInfo }, 'taker: taxId or abroad, not both'],
+    [{ taker: { name: 'Acme', taxId: '12345678909', address: brazilianAddress, abroad: { noNifReason: '2' } }, export: exportInfo }, 'taker: taxId or abroad, not both'],
+    [{ taker: { name: 'Acme', abroad: { noNifReason: '2' }, address: brazilianAddress }, export: exportInfo }, 'taker: address cannot be used with abroad'],
+    [{ taker: { name: 'Maria', taxId: '12345678909', address: { ...brazilianAddress, cityCode: '123' } } }, 'taker.address.cityCode: the 7-digit IBGE city code'],
+    [{ taker: { name: 'Maria', taxId: '12345678909', address: { ...brazilianAddress, postalCode: '123' } } }, 'taker.address.postalCode: the 8-digit CEP'],
+    [{ taker: { name: 'Maria', taxId: '12345678909', address: { ...brazilianAddress, street: '' } } }, 'taker.address.street: up to 255 characters'],
+    [{ taker: { name: 'Maria', taxId: '12345678909', address: { ...brazilianAddress, district: '' } } }, 'taker.address.district: up to 60 characters'],
     [{ taker: { name: 'Acme', abroad: { nif: '1', address: { ...address, country: 'BR' } } }, export: exportInfo }, 'taker.abroad.address.country: ISO 3166 alpha-2 code, not BR'],
     [{ taker: { name: 'Acme', abroad: { nif: '1', address: { ...address, region: '' } } }, export: exportInfo }, 'taker.abroad.address.region: up to 60 characters'],
     [{ ibsCbs: null }, 'ibsCbs: an object'],

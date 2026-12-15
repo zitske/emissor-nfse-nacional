@@ -256,6 +256,7 @@ POST /v1/notas
 | `id` | Obrigatório. O identificador da venda no seu sistema, com até 200 caracteres. É ele que impede notas duplicadas. |
 | `competence` | A data da prestação do serviço (`AAAA-MM-DD`), que não pode ser posterior à emissão. Se ficar de fora, vale a data de hoje em Brasília. |
 | `taker` | O tomador: `taxId` (CPF ou CNPJ, com ou sem pontuação), `name` e, se quiser, `phone` e `email`. Para um tomador no exterior, troque `taxId` por `abroad` (veja [Exportação de serviço](#exportação-de-serviço)). Sem `taker`, a nota sai sem tomador identificado. |
+| `taker.address` | Endereço nacional do tomador, obrigatório para algumas operações (por exemplo, `cIndOp` `100301`): `cityCode` (IBGE, 7 dígitos), `postalCode` (CEP), `street`, `number`, `district` e, se quiser, `complement`. Não use junto com `abroad`. |
 | `serviceCode` | Obrigatório. O código de tributação nacional, com 6 dígitos (`080201` é o item 08.02.01). |
 | `nbsCode` | O código NBS, com 9 dígitos. |
 | `description` | Obrigatório. A descrição do serviço, com até 2.000 caracteres. |

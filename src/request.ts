@@ -1,12 +1,33 @@
-import type { IbsCbsInput, ServiceExport, Taker } from './dps'
+import type { IbsCbsInput, NationalAddress, ServiceExport, Taker } from './dps'
 import type { IssueRequest, ReplaceRequest } from './notas'
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max
 
 const COUNTRY = /^[A-Z]{2}$/
 
+const parseNationalAddress = (value: unknown): NationalAddress | string => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return 'taker.address: an object'
+  const { cityCode, postalCode, street, number, complement, district } = value as Record<string, unknown>
+  const cityDigits = typeof cityCode === 'string' ? cityCode.replace(/\D/g, '') : ''
+  if (!/^\d{7}$/.test(cityDigits)) return 'taker.address.cityCode: the 7-digit IBGE city code'
+  const postalDigits = typeof postalCode === 'string' ? postalCode.replace(/\D/g, '') : ''
+  if (!/^\d{8}$/.test(postalDigits)) return 'taker.address.postalCode: the 8-digit CEP'
+  if (!isText(street, 255)) return 'taker.address.street: up to 255 characters'
+  if (!isText(number, 60)) return 'taker.address.number: up to 60 characters'
+  if (complement !== undefined && !isText(complement, 156)) return 'taker.address.complement: up to 156 characters'
+  if (!isText(district, 60)) return 'taker.address.district: up to 60 characters'
+  return {
+    cityCode: cityDigits,
+    postalCode: postalDigits,
+    street: street.trim(),
+    number: number.trim(),
+    ...(complement ? { complement: complement.trim() } : {}),
+    district: district.trim(),
+  }
+}
+
 const parseTaker = (taker: unknown): Taker | string => {
-  const { taxId, abroad, name, phone, email } = (taker ?? {}) as Record<string, unknown>
+  const { taxId, abroad, name, phone, email, address } = (taker ?? {}) as Record<string, unknown>
   if (typeof name !== 'string' || !name.trim()) return 'taker.name: required'
   const phoneDigits = typeof phone === 'string' ? phone.replace(/\D/g, '') : ''
   if (phone !== undefined && !/^\d{6,20}$/.test(phoneDigits)) return 'taker.phone: 6 to 20 digits'
@@ -15,17 +36,20 @@ const parseTaker = (taker: unknown): Taker | string => {
   if (abroad === undefined) {
     const taxDigits = typeof taxId === 'string' ? taxId.replace(/\D/g, '') : ''
     if (taxDigits.length !== 11 && taxDigits.length !== 14) return 'taker.taxId: a CPF or CNPJ (or taker.abroad for a taker outside Brazil)'
-    return { taxId: taxDigits, ...contact }
+    const parsedAddress = address === undefined ? undefined : parseNationalAddress(address)
+    if (typeof parsedAddress === 'string') return parsedAddress
+    return { taxId: taxDigits, ...contact, ...(parsedAddress ? { address: parsedAddress } : {}) }
   }
   if (taxId !== undefined) return 'taker: taxId or abroad, not both'
-  const { nif, noNifReason, address } = (abroad ?? {}) as Record<string, unknown>
+  if (address !== undefined) return 'taker: address cannot be used with abroad'
+  const { nif, noNifReason, address: abroadAddress } = (abroad ?? {}) as Record<string, unknown>
   if ((nif === undefined) === (noNifReason === undefined)) return 'taker.abroad: nif or noNifReason, one of the two'
   if (nif !== undefined && !isText(nif, 40)) return 'taker.abroad.nif: up to 40 characters'
   if (noNifReason !== undefined && noNifReason !== '1' && noNifReason !== '2') return 'taker.abroad.noNifReason: "1" (exempt) or "2" (not required)'
   const identity = nif !== undefined ? { nif: (nif as string).trim() } : { noNifReason: noNifReason as '1' | '2' }
   // Rule E0242: a NIF needs the address abroad; without one, the address is optional.
-  if (address === undefined) return nif !== undefined ? 'taker.abroad.address: required with a nif' : { ...contact, abroad: identity }
-  const { country, postalCode, city, region, street, number, complement, district } = (address ?? {}) as Record<string, unknown>
+  if (abroadAddress === undefined) return nif !== undefined ? 'taker.abroad.address: required with a nif' : { ...contact, abroad: identity }
+  const { country, postalCode, city, region, street, number, complement, district } = (abroadAddress ?? {}) as Record<string, unknown>
   if (typeof country !== 'string' || !COUNTRY.test(country.toUpperCase()) || country.toUpperCase() === 'BR') return 'taker.abroad.address.country: ISO 3166 alpha-2 code, not BR'
   if (!isText(postalCode, 11)) return 'taker.abroad.address.postalCode: up to 11 characters'
   if (!isText(city, 60)) return 'taker.abroad.address.city: up to 60 characters'

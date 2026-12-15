@@ -52,6 +52,19 @@ export interface Taker {
   /** Digits only, 6 to 20. */
   phone?: string
   email?: string
+  /** Brazilian address, required by some operations (for example cIndOp 100301). */
+  address?: NationalAddress
+}
+
+export interface NationalAddress {
+  /** IBGE city code, 7 digits. */
+  cityCode: string
+  /** CEP, 8 digits. */
+  postalCode: string
+  street: string
+  number: string
+  complement?: string
+  district: string
 }
 
 /**
@@ -172,6 +185,15 @@ const foreignAddressXml = (address: ForeignAddress): string =>
     el('xBairro', text(address.district || address.city, 60)),
   ])
 
+const nationalAddressXml = (address: NationalAddress): string =>
+  el('end', [
+    el('endNac', [el('cMun', digits(address.cityCode)), el('CEP', digits(address.postalCode))]),
+    el('xLgr', text(address.street, 255)),
+    el('nro', text(address.number, 60)),
+    opt('xCpl', address.complement && text(address.complement, 156)),
+    el('xBairro', text(address.district, 60)),
+  ])
+
 const takerXml = (taker: Taker): string => {
   const { abroad } = taker
   const taxId = digits(taker.taxId ?? '')
@@ -182,7 +204,7 @@ const takerXml = (taker: Taker): string => {
         : el('cNaoNIF', abroad.noNifReason ?? '2')
       : el(taxId.length === 14 ? 'CNPJ' : 'CPF', taxId),
     el('xNome', text(taker.name, 300)),
-    abroad?.address ? foreignAddressXml(abroad.address) : '',
+    abroad?.address ? foreignAddressXml(abroad.address) : taker.address ? nationalAddressXml(taker.address) : '',
     opt('fone', taker.phone && digits(taker.phone)),
     opt('email', taker.email && text(taker.email, 80)),
   ])
